@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Invoice Generator</title>
+</head>
+<body>
+    <h1>Invoice Generator</h1>
+    <form action="/generate_invoice" method="post">
+        <label for="number">Invoice Number:</label>
+        <input type="text" id="number" name="number"><br><br>
+        <label for="date">Invoice Date (DD-MM-YYYY):</label>
+        <input type="text" id="date" name="date"><br><br>
+        <label for="customer">Customer Name:</label>
+        <input type="text" id="customer" name="customer"><br><br>
+        <label for="state">State Code:</label>
+        <input type="text" id="state" name="state"><br><br>
+        <label for="discount">Discount Amount:</label>
+        <input type="text" id="discount" name="discount"><br><br>
+        <h2>Items</h2>
+        <div id="items">
+            <div class="item">
+                <label for="item_name">Item Name:</label>
+                <input type="text" name="item_name"><br>
+                <label for="item_hsn">HSN Code:</label>
+                <input type="text" name="item_hsn"><br>
+                <label for="item_pack">Pack Size:</label>
+                <input type="text" name="item_pack"><br>
+                <label for="item_qty">Quantity:</label>
+                <input type="text" name="item_qty"><br>
+                <label for="item_free">Free Quantity:</label>
+                <input type="text" name="item_free"><br>
+                <label for="item_rate">Rate:</label>
+                <input type="text" name="item_rate"><br><br>
+            </div>
+        </div>
+        <button type="button" onclick="addItem()">Add Another Item</button><br><br>
+        <input type="submit" value="Generate Invoice">
+    </form>
+
+    <script>
+        function addItem() {
+            const itemDiv = document.createElement('div');
+            itemDiv.classList.add('item');
+            itemDiv.innerHTML = `
+                <label for="item_name">Item Name:</label>
+                <input type="text" name="item_name"><br>
+                <label for="item_hsn">HSN Code:</label>
+                <input type="text" name="item_hsn"><br>
+                <label for="item_pack">Pack Size:</label>
+                <input type="text" name="item_pack"><br>
+                <label for="item_qty">Quantity:</label>
+                <input type="text" name="item_qty"><br>
+                <label for="item_free">Free Quantity:</label>
+                <input type="text" name="item_free"><br>
+                <label for="item_rate">Rate:</label>
+                <input type="text" name="item_rate"><br><br>
+            `;
+            document.getElementById('items').appendChild(itemDiv);
+        }
+    </script>
+</body>
+</html>
