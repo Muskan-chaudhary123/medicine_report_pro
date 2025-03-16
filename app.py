@@ -1,134 +1,166 @@
-from flask import Flask, request, render_template, send_file, jsonify
-from reportlab.lib.pagesizes import letter
-from reportlab.pdfgen import canvas
-from reportlab.lib import colors
-from num2words import num2words
-import io
+from flask import Flask, render_template, request, send_file, redirect, url_for
 import sqlite3
-
-from config import font_type, header_info, psfont_name, discount, s_gst, c_gst, subtotal, bg_colour, total, amount_word, \
-    invoice_num, item_amount, invoice_date, hsn_code, customer_name, customer_state, quantity, free, rate, name, pack, \
-    text
-from invoice_db import store_data
-
+import os
+from datetime import datetime
+from report2 import generate_invoice as generate_invoice_pdf  # Corrected import
+from invoice_db import  store_data
 app = Flask(__name__)
 
-@app.route('/items', methods=['GET'])
-def get_items():
+def get_db_connection():
+    conn = sqlite3.connect('invoice_data.db')  # Replace with your database file
+    conn.row_factory = sqlite3.Row  # This ensures we get data as rows (like dicts)
+    return conn
+
+# Function to get the next invoice number
+def get_next_invoice_number():
     conn = sqlite3.connect('invoice_data.db')
     cursor = conn.cursor()
-    cursor.execute("SELECT name, qty,amount FROM items")
-    items = cursor.fetchall()
+    cursor.execute("SELECT COALESCE(MAX(number), 0) + 1 FROM invoices")
+    next_number = cursor.fetchone()[0]
     conn.close()
+    return next_number
 
-    items_list = [{"item_name": item[0], "quantity":item[1],"amount": item[2]} for item in items]
-    return render_template('items.html', items=items_list)
-
-
+# Route to display the invoice form
 @app.route('/')
 def index():
-    return render_template('index.html')
+    conn = sqlite3.connect('invoice_data.db')
+    cursor = conn.cursor()
+    cursor.execute("SELECT name, hsn_code, batch, expiry, pack, rate, mrp, purchase_price,qty,amount FROM medicines")
+    medicines = [
+        {"name": row[0], "hsn_code": row[1], "batch": row[2], "expiry": row[3], "pack": row[4],
+         "rate": row[5], "mrp": row[6], "purchase_price": row[7],"quantity":row[8],"amount":row[9]}
+        for row in cursor.fetchall()
+    ]
+    conn.close()
+    return render_template("index.html", medicines=medicines)
+
+
+# Route to generate invoice
+from invoice_db import store_data  # Import the store_data function
+
 
 @app.route('/generate_invoice', methods=['POST'])
 def generate_invoice():
-    invoice_details = {
-        invoice_num: request.form[invoice_num],
-        invoice_date: request.form[invoice_date],
-        customer_name: request.form[customer_name],
-        customer_state: request.form[customer_state]
-    }
+    try:
 
-    items = []
-    for i in range(len(request.form.getlist('item_name'))):
-        item = {
-            name: request.form.getlist('item_name')[i],
-            hsn_code: request.form.getlist('item_hsn')[i],
-            pack: request.form.getlist('item_pack')[i],
-            quantity: float(request.form.getlist('item_qty')[i]),
-            free: float(request.form.getlist('item_free')[i]),
-            rate: float(request.form.getlist('item_rate')[i]),
-            item_amount: float(request.form.getlist('item_qty')[i]) * float(request.form.getlist('item_rate')[i])
+        invoice_number = get_next_invoice_number()  # Function to get the next invoice number
+        invoice_date = datetime.now().strftime('%Y-%m-%d')  # Current date
+        doctor = request.form.get('Doctor', 'Unknown')  # Get doctor name from form
+        state_code = request.form.get('state', '05')  # Get state code, default is '05'
+
+        medicines = []
+        total_amount = 0  # To calculate total amount for words
+
+        conn = sqlite3.connect('invoice_data.db')  # Connect to the database
+        cursor = conn.cursor()  #
+        cursor.execute("SELECT batch, name, hsn_code, pack, expiry, mrp FROM medicines")
+        db_medicines = {row[0]: row[1:] for row in cursor.fetchall()}
+        conn.close()
+
+        index = 1
+        while f"quantity_{index}" in request.form:
+            batch = request.form.get(f"batch_{index}")  # Medicine Name
+            qty = int(request.form.get(f"quantity_{index}", 0))  # Quantity
+            rate = float(request.form.get(f"rate_{index}", 0))  # Rate
+            purchase_price = float(request.form.get(f"purchase_price_{index}", 0))
+
+            if batch and qty > 0:
+                name, hsn_code, pack , expiry,mrp = db_medicines.get(batch, ("Unknown", "", "","",0))
+                amount = qty * rate
+                total_amount += amount
+
+                # Add item to medicines list
+                medicines.append({
+                    "name": name,
+                    "hsn": hsn_code,
+                    "pack": pack,
+                    "rate": rate,
+                    "qty": qty,
+                    "amount": amount,
+                    "purchase_price": purchase_price,
+                    "batch": batch,  # Make sure batch is added here
+                    "expiry": expiry,  # Make sure expiry is added here
+                    "mrp": mrp
+
+                })
+            index += 1
+
+        subtotal = sum(item["amount"] for item in medicines)  # Sum all item amounts
+        discount = float(request.form.get("discount", 0))  # Get discount from form
+        sgst = subtotal * 0.05  # 5% SGST
+        cgst = subtotal * 0.05  # 5% CGST
+        total = subtotal - discount + sgst + cgst
+        # Convert total amount to words
+        from num2words import num2words
+        amount_words = num2words(total_amount, lang='en').capitalize() + " Only"
+
+        # Prepare invoice details
+        invoice_data = {
+            "number": invoice_number,
+            "date": invoice_date,
+            "Doctor": doctor,  # Doctor's name
+            "state": state_code,
+            "amount_words": amount_words,
+            "total": total,
+            "subtotal": subtotal
         }
-        items.append(item)
+        # Prepare tax details
+        tax_details = {
+            'amount_words': amount_words,
+            'discount': discount,
+            'cgst': cgst,
+            'sgst': sgst,
+            'total': total,
+            'subtotal': subtotal
+        }
 
-    tax_details = calculate_tax(items)
 
-    buffer = io.BytesIO()
-    store_data(invoice_details, items,tax_details)
-    create_pdf(buffer, invoice_details, items, tax_details)
-    buffer.seek(0)
+        store_data(invoice_data, medicines, tax_details)
 
-    return send_file(buffer, as_attachment=True, download_name='invoice.pdf', mimetype='application/pdf')
+        # Generate invoice PDF
+        pdf_path = f"invoices/invoice_{invoice_number}.pdf"
+        if not os.path.exists("invoices"):
+            os.makedirs("invoices")
 
-def calculate_tax(items):
-    tax_details = {}
-    tax_details[subtotal] = sum(item[item_amount] for item in items)
-    tax_details[discount] = float(request.form[discount])
-    tax_details[s_gst] = tax_details[subtotal] * 0.05
-    tax_details[c_gst] = tax_details[subtotal] * 0.05
-    tax_details[total] = tax_details[subtotal] - tax_details[discount] + tax_details[s_gst] + tax_details[c_gst]
-    tax_details[amount_word] = num2words(tax_details[total], lang="en_IN")
-    return tax_details
+        generate_invoice_pdf(invoice_data, medicines, pdf_path)
 
-def create_pdf(buffer, invoice_details, items, tax_details):
-    width, height = letter
-    pdf = canvas.Canvas(buffer, pagesize=letter)
+        return send_file(pdf_path, as_attachment=True)
+    except Exception as e:
+        return f"An error occurred: {str(e)}", 500
 
-    pdf.setFillColor(colors.HexColor(bg_colour))
-    pdf.rect(0, 0, width, height, fill=1, stroke=0)
 
-    margin = 20
-    pdf.setStrokeColor(colors.black)
-    pdf.setLineWidth(2)
-    pdf.rect(margin, margin, width - 2 * margin, height - 2 * margin, stroke=1, fill=0)
+# Route to update prices
+@app.route('/update_prices', methods=['GET', 'POST'])
+def update_prices():
+    conn = sqlite3.connect('invoice_data.db')
+    cursor = conn.cursor()
 
-    pdf.setFillColor(colors.black)
-    pdf.setFont(font_type, 16)
-    text_width = pdf.stringWidth(text, font_type, 16)
-    pdf.drawString((width - text_width) / 2, height - 10, text)
+    if request.method == 'POST':
+        action = request.form.get('action')
 
-    pdf.setFont(font_type, 10)
-    pdf.drawString(50, 750, f"TO: {invoice_details[customer_name]}")
-    pdf.drawString(50, 735, f"State: {invoice_details[customer_state]}")
-    pdf.drawString(400, 750, f"ESTIMATE NO: {invoice_details[invoice_num]}")
-    pdf.drawString(400, 735, f"DATED: {invoice_details[invoice_date]}")
+        for key, value in request.form.items():
+            if key.startswith("mrp_"):
+                medicine_name = key.split("_", 1)[1]
+                mrp = float(request.form.get(f"mrp_{medicine_name}", 0))
+                rate = float(request.form.get(f"rate_{medicine_name}", 0))
+                purchase_price = float(request.form.get(f"purchase_price_{medicine_name}", 0))
 
-    y_pos = 690
-    pdf.setFont(font_type, 10)
-    headers = header_info
-    x_positions = [50, 200, 300, 380, 450]
+                cursor.execute(
+                    "UPDATE medicines SET mrp=?, rate=?, purchase_price=? WHERE name=?",
+                    (mrp, rate, purchase_price, medicine_name)
+                )
 
-    for i, header in enumerate(headers):
-        pdf.drawString(x_positions[i], y_pos, header)
+        conn.commit()
+        if action == "set":
+            return redirect(url_for('index'))  # Redirect to index after setting prices
 
-    pdf.setFont(psfont_name, 10)
-    y_pos -= 20
-
-    for item in items:
-        pdf.drawString(50, y_pos, item[name])
-        pdf.drawString(200, y_pos, f"{item[hsn_code]} | {item[pack]}")
-        pdf.drawString(300, y_pos, f"{item[quantity]} | {item[free]}")
-        pdf.drawString(380, y_pos, str(item[rate]))
-        pdf.drawString(450, y_pos, str(item[item_amount]))
-        y_pos -= 20
-
-    y_pos -= 20
-    pdf.setFont(psfont_name, 10)
-    pdf.drawString(50, y_pos, f"SUB TOTAL: {tax_details[subtotal]}")
-    y_pos -= 15
-    pdf.drawString(50, y_pos, f"DISCOUNT: {tax_details[discount]}")
-    y_pos -= 15
-    pdf.drawString(50, y_pos, f"SGST: {tax_details[s_gst]}")
-    y_pos -= 15
-    pdf.drawString(50, y_pos, f"CGST: {tax_details[c_gst]}")
-
-    y_pos -= 25
-    pdf.setFont(font_type, 12)
-    pdf.drawString(50, y_pos, f"TOTAL: {tax_details[total]}")
-    y_pos -= 20
-    pdf.drawString(50, y_pos, f"Rs. {tax_details[amount_word]}")
-
-    pdf.save()
+    cursor.execute("SELECT name, mrp, rate, purchase_price FROM medicines")
+    medicines = [
+        {"name": row[0], "mrp": row[1], "rate": row[2], "purchase_price": row[3]}
+        for row in cursor.fetchall()
+    ]
+    conn.close()
+    return render_template("update_prices.html", medicines=medicines)
 
 if __name__ == '__main__':
-    app.run(debug=False)
+    app.run(debug=True)

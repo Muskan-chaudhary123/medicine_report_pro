@@ -2,62 +2,130 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Invoice Generator</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 20px;
+            background-color: #f4f4f4;
+        }
+        h2 {
+            text-align: left;
+        }
+        form {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0px 0px 10px gray;
+            max-width: 100%;
+            margin: auto;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+        }
+        th, td {
+            border: 1px solid black;
+            padding: 12px; /* Increased padding */
+            text-align: center;
+            height: 40px; /* Increased row height */
+        }
+        th {
+            background-color: #f4f776;
+        }
+        input[type="text"], input[type="number"], input[type="date"] {
+            width: 100%;
+            padding: 10px; /* Increased input padding */
+            box-sizing: border-box;
+        }
+        button {
+            padding: 10px;
+            font-size: 16px;
+            color: white;
+            border: none;
+            cursor: pointer;
+        }
+        .generate-btn, .update-btn {
+            width: 150px;
+            margin-right: 10px;
+        }
+        .generate-btn {
+            background-color: #007BFF;
+        }
+        .generate-btn:hover {
+            background-color: #0056b3;
+        }
+        .update-btn {
+            background-color: #28a745;
+        }
+        .update-btn:hover {
+            background-color: #1e7e34;
+        }
+        /* Styles for Doctor Name and State Code */
+        .doctor-name, .state-code {
+            font-size: 18px;
+            font-weight: bold;
+        }
+    </style>
 </head>
 <body>
-    <h1>Invoice Generator</h1>
-    <form action="/generate_invoice" method="post">
-        <label for="number">Invoice Number:</label>
-        <input type="text" id="number" name="number"><br><br>
-        <label for="date">Invoice Date (DD-MM-YYYY):</label>
-        <input type="text" id="date" name="date"><br><br>
-        <label for="customer">Customer Name:</label>
-        <input type="text" id="customer" name="customer"><br><br>
-        <label for="state">State Code:</label>
-        <input type="text" id="state" name="state"><br><br>
-        <label for="discount">Discount Amount:</label>
-        <input type="text" id="discount" name="discount"><br><br>
-        <h2>Items</h2>
-        <div id="items">
-            <div class="item">
-                <label for="item_name">Item Name:</label>
-                <input type="text" name="item_name"><br>
-                <label for="item_hsn">HSN Code:</label>
-                <input type="text" name="item_hsn"><br>
-                <label for="item_pack">Pack Size:</label>
-                <input type="text" name="item_pack"><br>
-                <label for="item_qty">Quantity:</label>
-                <input type="text" name="item_qty"><br>
-                <label for="item_free">Free Quantity:</label>
-                <input type="text" name="item_free"><br>
-                <label for="item_rate">Rate:</label>
-                <input type="text" name="item_rate"><br><br>
-            </div>
-        </div>
-        <button type="button" onclick="addItem()">Add Another Item</button><br><br>
-        <input type="submit" value="Generate Invoice">
+
+    <h2>Invoice Generator</h2>
+
+    <form action="{{ url_for('generate_invoice') }}" method="post">
+        <label for="Doctor" class="doctor-name">Doctor Name:</label>
+        <input type="text" id="Doctor" name="Doctor" class="doctor-name" required>
+
+        <label for="state" class="state-code">State Code:</label>
+        <input type="text" id="state" name="state" class="state-code" value="05">
+
+        <h3>Medicine List</h3>
+        <table>
+            <tr>
+                <th>Medicine Name</th>
+                <th>HSN Code</th>
+                <th>Batch</th>
+                <th>Expiry</th>
+                <th>Pack</th>
+                <th>Rate</th>
+                <th>MRP</th>
+                <th>Purchase Price</th>
+                <th>Quantity</th>
+                <th>Amount</th>
+            </tr>
+            {% for medicine in medicines %}
+            <tr>
+                <td>{{ medicine.name }}</td>
+                <td>{{ medicine.hsn_code }}</td>
+                <td><input type="text" name="batch_{{ loop.index }}" value="{{ medicine.batch }}"></td>
+                <td><input type="date" name="expiry_{{ loop.index }}" value="{{ medicine.expiry }}"></td>
+                <td>{{ medicine.pack }}</td>
+                <td><input type="number" name="rate_{{ loop.index }}" value="{{ medicine.rate }}" step="0.01"></td>
+                <td><input type="number" name="mrp_{{ loop.index }}" value="{{ medicine.mrp }}" step="0.01"></td>
+                <td><input type="number" name="purchase_price_{{ loop.index }}" value="{{ medicine.purchase_price }}" step="0.01"></td>
+                <td><input type="number" name="quantity_{{ loop.index }}" min="0" value="0" oninput="calculateAmount({{ loop.index }})"></td>
+                <td><input type="number" name="amount_{{ loop.index }}" value="0" readonly></td>
+            </tr>
+            {% endfor %}
+        </table>
+
+        <br>
+        <button type="submit" class="generate-btn">Generate Invoice</button>
+        <button type="button" class="update-btn" onclick="location.href='{{ url_for('update_prices') }}'">Update Price</button>
     </form>
 
     <script>
-        function addItem() {
-            const itemDiv = document.createElement('div');
-            itemDiv.classList.add('item');
-            itemDiv.innerHTML = `
-                <label for="item_name">Item Name:</label>
-                <input type="text" name="item_name"><br>
-                <label for="item_hsn">HSN Code:</label>
-                <input type="text" name="item_hsn"><br>
-                <label for="item_pack">Pack Size:</label>
-                <input type="text" name="item_pack"><br>
-                <label for="item_qty">Quantity:</label>
-                <input type="text" name="item_qty"><br>
-                <label for="item_free">Free Quantity:</label>
-                <input type="text" name="item_free"><br>
-                <label for="item_rate">Rate:</label>
-                <input type="text" name="item_rate"><br><br>
-            `;
-            document.getElementById('items').appendChild(itemDiv);
+        function calculateAmount(index) {
+            let rate = document.querySelector(`[name="rate_${index}"]`).value;
+            let qty = document.querySelector(`[name="quantity_${index}"]`).value;
+            let amountField = document.querySelector(`[name="amount_${index}"]`);
+
+            let amount = parseFloat(rate) * parseInt(qty);
+            amountField.value = isNaN(amount) ? 0 : amount.toFixed(2);
         }
     </script>
+
 </body>
 </html>

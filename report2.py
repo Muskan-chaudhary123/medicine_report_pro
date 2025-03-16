@@ -1,132 +1,117 @@
-from reportlab.lib.pagesizes import letter
-from reportlab.pdfgen import canvas
 from reportlab.lib import colors
+from reportlab.lib.pagesizes import landscape, letter
+from reportlab.pdfgen import canvas
 from num2words import num2words
 
-def generate_invoice(filename, invoice_details, items, tax_details):
-    width, height = letter  # Page size
-    pdf = canvas.Canvas(filename, pagesize=letter)
+def generate_invoice(invoice_data, medicines, pdf_path):
+    c = canvas.Canvas(pdf_path, pagesize=landscape(letter))
+    width, height = landscape(letter)
 
-    # Set Background Color (Light Pink)
-    pdf.setFillColor(colors.HexColor("#FFC0CB"))
-    pdf.rect(0, 0, width, height, fill=1, stroke=0)
+    # Set background color (Light Pink: #FFC0CB)
+    # Set background color (Light Pink: #FFC0CB)
+    c.setFillColorRGB(1, 0.75, 0.79)
+    c.rect(0, 0, width, height, fill=True, stroke=False)
 
-    # Draw Border
-    margin = 20
-    pdf.setStrokeColor(colors.black)
-    pdf.setLineWidth(2)
-    pdf.rect(margin, margin, width - 2 * margin, height - 2 * margin, stroke=1, fill=0)
+    # Invoice Header
+    c.setFillColor(colors.black)
+    c.setFont("Helvetica-Bold", 12)
 
-    # Set text color to black
-    pdf.setFillColor(colors.black)
+    # Centered Estimate Title
+    c.drawCentredString(421, 550, "ESTIMATE")
+    c.line(350, 545, 500, 545)  # Underline ESTIMATE
 
-    # Draw "ESTIMATE" at the center above the border
-    pdf.setFont("Helvetica-Bold", 16)
-    text_width = pdf.stringWidth("ESTIMATE", "Helvetica-Bold", 16)
-    pdf.drawString((width - text_width) / 2, height - 10, "ESTIMATE")
+    # Invoice Details
+    c.setFont("Helvetica-Bold", 10)
+    c.drawString(50, 530, f"TO: {invoice_data.get('Doctor', '')}")
+    c.drawString(500, 530, f"ESTIMATE NO: {invoice_data.get('number', '')}")
+    c.drawString(650, 530, f"DATED: {invoice_data.get('date', '')}")
 
-    # Header details
-    pdf.setFont("Helvetica", 10)
-    pdf.drawString(50, 750, f"TO: {invoice_details['customer']}")
-    pdf.drawString(50, 735, f"State: {invoice_details['state']}")
-    pdf.drawString(400, 750, f"ESTIMATE NO: {invoice_details['number']}")
-    pdf.drawString(400, 735, f"DATED: {invoice_details['date']}")
+    # One line space before STATE
+    c.drawString(50, 510, f"STATE: {invoice_data.get('state', '')}")
 
-    # Table headers
-    y_pos = 690
-    pdf.setFont("Helvetica-Bold", 10)
-    headers = ["PARTICULARS", "HSN | PACK", "QTY | FREE", "RATE", "AMOUNT"]
-    x_positions = [50, 200, 300, 380, 450]
+    # Table Headers
+    c.setFont("Helvetica-Bold", 10)
+    y_position = 490
+    headers = ["PARTICULARS", "HSN", "PACK", "QTY", "FREE", "RATE", "SGST", "CGST", "AMOUNT", "MRP", "BATCH / EXP"]
+    x_positions = [50, 150, 200, 250, 300, 350, 400, 450, 500, 550, 650]
 
     for i, header in enumerate(headers):
-        pdf.drawString(x_positions[i], y_pos, header)
+        c.drawString(x_positions[i], y_position, header)
 
-    # Table Items
-    pdf.setFont("Helvetica", 10)
-    y_pos -= 20  # Move down for the first row
+    # Solid Line below headers
+    c.line(50, y_position - 5, 792 - 50, y_position - 5)
 
-    for item in items:
-        pdf.drawString(50, y_pos, item["name"])
-        pdf.drawString(200, y_pos, f"{item['hsn']} | {item['pack']}")
-        pdf.drawString(300, y_pos, f"{item['qty']} | {item['free']}")
-        pdf.drawString(380, y_pos, str(item["rate"]))
-        pdf.drawString(450, y_pos, str(item["amount"]))
-        y_pos -= 20  # Move down for the next row
+    # Table Data
+    total_amount = 0
+    total_sgst = 0
+    total_cgst = 0
+    total_discount = 0
+    total_items = len(medicines)
 
-    # Summary
-    y_pos -= 20
-    pdf.setFont("Helvetica", 10)
-    pdf.drawString(50, y_pos, f"SUB TOTAL: {tax_details['subtotal']}")
-    y_pos -= 15
-    pdf.drawString(50, y_pos, f"DISCOUNT: {tax_details['discount']}")
-    y_pos -= 15
-    pdf.drawString(50, y_pos, f"SGST: {tax_details['sgst']}")
-    y_pos -= 15
-    pdf.drawString(50, y_pos, f"CGST: {tax_details['cgst']}")
+    y_position -= 15  # Start position for data rows
 
-    y_pos -= 25
-    pdf.setFont("Helvetica-Bold", 12)
-    pdf.drawString(50, y_pos, f"TOTAL: {tax_details['total']}")
-    y_pos -= 20
-    pdf.drawString(50, y_pos, f"Rs. {tax_details['amount_words']}")
+    for med in medicines:
+        name = med.get("name", "")
+        hsn = med.get("hsn", "")
+        pack = med.get("pack", "")
+        qty = med.get("qty", 0)
+        rate = med.get("rate", 0)
+        mrp = med.get("mrp", 0)
+        batch = med.get("batch", "")
+        expiry = med.get("expiry", "")
+
+        amount = qty * rate
+        sgst = amount * 0.05
+        cgst = amount * 0.05
+        discount = 0
+
+        c.setFont("Helvetica", 10)
+        values = [name, hsn, pack, str(qty), "0", f"{rate:.2f}", f"{sgst:.2f}", f"{cgst:.2f}", f"{amount:.2f}",
+                  f"{mrp:.2f}", f"{batch} / {expiry}"]
+
+        for i, value in enumerate(values):
+            c.drawString(x_positions[i], y_position, value)
+
+        total_amount += amount
+        total_sgst += sgst
+        total_cgst += cgst
+        total_discount += discount
+
+        y_position -= 15  # Move down for the next row
+
+    # Move the summary section to the bottom-most position
+    y_position = 50  # Set it to the bottom margin
+
+    # Summary Table
+    c.setLineWidth(1)
+    c.line(50, y_position + 40, 792 - 50, y_position + 40)
+
+    c.setFont("Helvetica-Bold", 10)
+    summary_headers = ["SUB TOTAL", "DISCOUNT", "SGST", "CGST", "CR/DR NOTE", "NET TOTAL", "PARTY TOTAL", "ITEMS"]
+    summary_values = [
+        f"{total_amount:.2f}", f"{total_discount:.2f}", f"{total_sgst:.2f}", f"{total_cgst:.2f}",
+        "N/A", f"{total_amount + total_sgst + total_cgst:.2f}",
+        f"{total_amount + total_sgst + total_cgst:.2f}", f"{total_items}"
+    ]
+
+    x_summary_positions = [50, 150, 220, 280, 340, 420, 520, 620]
+
+    # Header
+    for i, header in enumerate(summary_headers):
+        c.drawString(x_summary_positions[i], y_position + 25, header)
+
+    # Values
+    for i, value in enumerate(summary_values):
+        c.drawString(x_summary_positions[i], y_position + 10, value)
+
+    c.line(50, y_position + 5, 792 - 50, y_position + 5)
+
+    # Amount in Words (Fixing long decimal issue)
+    rounded_total = round(total_amount + total_sgst + total_cgst)  # Round to nearest integer
+    amount_in_words = num2words(rounded_total, lang='en').capitalize() + " Only"
+
+    c.setFont("Helvetica-Bold", 12)
+    c.drawString(50, y_position - 15, f"Rs. {amount_in_words}")
 
     # Save the PDF
-    pdf.save()
-    print(f"Invoice saved as {filename}")
-
-
-# Example Inputs
-invoice_details = {
-    "number": "IL-09801",
-    "date": "09-12-2024",
-    "customer": "M/S CASH SALE",
-    "state": "09"
-}
-
-items = [
-    {"name": "OXUM SPRAY", "hsn": "3004", "pack": "100ML", "qty": 10, "free": 0, "rate": 228.5, "amount": 2285.70},
-    {"name": "HAND SANITIZER", "hsn": "3004", "pack": "500ML", "qty": 5, "free": 1, "rate": 150.0, "amount": 750.00}
-]
-
-tax_details = {
-    "subtotal": 3035.70,
-    "discount": 100.00,
-    "sgst": 150.00,
-    "cgst": 150.00,
-    "total": 3235.70,
-    "amount_words": "Three Thousand Two Hundred Thirty-Five Rupees and Seventy Paisa Only"
-}
-
-
-if __name__ == "__main__":
-    # Get all the fields from the user
-    invoice_details["number"] = input("Enter Invoice Number: ")
-    invoice_details["date"] = input("Enter Invoice Date (DD-MM-YYYY): ")
-    invoice_details["customer"] = input("Enter Customer Name: ")
-    invoice_details["state"] = input("Enter State Code: ")
-    items = []
-    while True:
-        item = {}
-        item["name"] = input("Enter Item Name: ")
-        item["hsn"] = input("Enter HSN Code: ")
-        item["pack"] = input("Enter Pack Size: ")
-        item["qty"] = float(input("Enter Quantity: "))
-        item["free"] = float(input("Enter Free Quantity: "))
-        item["rate"] = float(input("Enter Rate: "))
-        item["amount"] = item["qty"] * item["rate"]
-        confirm_flag = input(f"Check item{item}:" + "\n" + "Confirm? (y/n): ").lower()
-        items.append(item)
-        if input("Add another item? (y/n): ").lower() != "y":
-            break
-
-def calculate_tax():
-    tax_details = {}
-    tax_details["subtotal"] = sum(item["amount"] for item in items)
-    tax_details["discount"] = float(input("Enter Discount Amount: "))
-    tax_details["sgst"] = tax_details["subtotal"] * 0.05
-    tax_details["cgst"] = tax_details["subtotal"] * 0.05
-    tax_details["total"] = tax_details["subtotal"] - tax_details["discount"] + tax_details["sgst"] + tax_details["cgst"]
-    tax_details["amount_words"] = num2words(tax_details["total"], lang="en_IN")
-    return tax_details
-# Generate the PDF
-generate_invoice("dynamic_invoice.pdf", invoice_details, items, tax_details)
+    c.save()
