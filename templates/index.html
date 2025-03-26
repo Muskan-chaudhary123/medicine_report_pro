@@ -28,16 +28,16 @@
         }
         th, td {
             border: 1px solid black;
-            padding: 12px; /* Increased padding */
+            padding: 12px;
             text-align: center;
-            height: 40px; /* Increased row height */
+            height: 40px;
         }
         th {
             background-color: #f4f776;
         }
         input[type="text"], input[type="number"], input[type="date"] {
             width: 100%;
-            padding: 10px; /* Increased input padding */
+            padding: 10px;
             box-sizing: border-box;
         }
         button {
@@ -47,23 +47,35 @@
             border: none;
             cursor: pointer;
         }
-        .generate-btn, .update-btn {
-            width: 150px;
-            margin-right: 10px;
-        }
         .generate-btn {
             background-color: #007BFF;
+            width: 150px;
         }
         .generate-btn:hover {
             background-color: #0056b3;
         }
         .update-btn {
             background-color: #28a745;
+            width: 150px;
         }
         .update-btn:hover {
             background-color: #1e7e34;
         }
-        /* Styles for Doctor Name and State Code */
+        .add-btn {
+            background-color: #17a2b8;
+            margin-top: 10px;
+        }
+        .add-btn:hover {
+            background-color: #138496;
+        }
+        .delete-btn {
+            background-color: red;
+            padding: 5px;
+            font-size: 14px;
+        }
+        .delete-btn:hover {
+            background-color: darkred;
+        }
         .doctor-name, .state-code {
             font-size: 18px;
             font-weight: bold;
@@ -82,48 +94,93 @@
         <input type="text" id="state" name="state" class="state-code" value="05">
 
         <h3>Medicine List</h3>
-        <table>
-            <tr>
-                <th>Medicine Name</th>
-                <th>HSN Code</th>
-                <th>Batch</th>
-                <th>Expiry</th>
-                <th>Pack</th>
-                <th>Rate</th>
-                <th>MRP</th>
-                <th>Purchase Price</th>
-                <th>Quantity</th>
-                <th>Amount</th>
+        <table id="medicinesTable">
+            <thead>
+                <tr>
+                    <th>Medicine Name</th>
+                    <th>HSN Code</th>
+                    <th>Batch</th>
+                    <th>Expiry</th>
+                    <th>Pack</th>
+                    <th>Rate</th>
+                    <th>MRP</th>
+                    <th>Purchase Price</th>
+                    <th>Quantity</th>
+                    <th>Discount (%)</th>
+                    <th>Discount Amount</th>
+                    <th>Amount</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for medicine in medicines %}
+                <tr>
+                <td><input type="text" name="medicine[]" value="{{ medicine.name }}"></td>
+                <td><input type="text" name="hsn[]" value="{{ medicine.hsn_code }}"></td>
+                <td><input type="text" name="batch[]" value="{{ medicine.batch }}"></td>
+                <td><input type="date" name="expiry[]" value="{{ medicine.expiry }}"></td>
+                <td><input type="text" name="pack[]" value="{{ medicine.pack }}"></td>
+                <td><input type="number" name="rate[]" value="{{ medicine.rate }}" step="0.01"></td>
+                <td><input type="number" name="mrp[]" value="{{ medicine.mrp }}" step="0.01"></td>
+                <td><input type="number" name="purchase_price[]" value="{{ medicine.purchase_price }}" step="0.01"></td>
+                <td><input type="number" name="quantity[]" min="0" value="0" oninput="calculateAmount(this)"></td>
+                <td><input type="number" name="discount[]" min="0" max="100" value="{{ discount }}" oninput="calculateAmount(this)"></td>
+                <td><input type="number" name="discount_amount[]" value="{{ discount_amount }}" readonly></td>
+                    <td><input type="number" name="amount[]" value="0" readonly></td>
+                <td><button type="button" class="delete-btn" onclick="removeMedicineRow(this)">❌</button></td>
             </tr>
-            {% for medicine in medicines %}
-            <tr>
-                <td>{{ medicine.name }}</td>
-                <td>{{ medicine.hsn_code }}</td>
-                <td><input type="text" name="batch_{{ loop.index }}" value="{{ medicine.batch }}"></td>
-                <td><input type="date" name="expiry_{{ loop.index }}" value="{{ medicine.expiry }}"></td>
-                <td>{{ medicine.pack }}</td>
-                <td><input type="number" name="rate_{{ loop.index }}" value="{{ medicine.rate }}" step="0.01"></td>
-                <td><input type="number" name="mrp_{{ loop.index }}" value="{{ medicine.mrp }}" step="0.01"></td>
-                <td><input type="number" name="purchase_price_{{ loop.index }}" value="{{ medicine.purchase_price }}" step="0.01"></td>
-                <td><input type="number" name="quantity_{{ loop.index }}" min="0" value="0" oninput="calculateAmount({{ loop.index }})"></td>
-                <td><input type="number" name="amount_{{ loop.index }}" value="0" readonly></td>
-            </tr>
-            {% endfor %}
+                {% endfor %}
+            </tbody>
         </table>
 
-        <br>
+        <button type="button" class="add-btn" onclick="addMedicineRow()">+ Add Medicine</button>
+        <br><br>
+
         <button type="submit" class="generate-btn">Generate Invoice</button>
         <button type="button" class="update-btn" onclick="location.href='{{ url_for('update_prices') }}'">Update Price</button>
     </form>
 
     <script>
-        function calculateAmount(index) {
-            let rate = document.querySelector(`[name="rate_${index}"]`).value;
-            let qty = document.querySelector(`[name="quantity_${index}"]`).value;
-            let amountField = document.querySelector(`[name="amount_${index}"]`);
+        function calculateAmount(input) {
+    let row = input.closest("tr");
+    let rate = parseFloat(row.querySelector('[name="rate[]"]').value) || 0;
+    let qty = parseInt(row.querySelector('[name="quantity[]"]').value) || 0;
+    let discountPercent = parseFloat(row.querySelector('[name="discount[]"]').value) || 0;
+    let amountField = row.querySelector('[name="amount[]"]');
+    let discountAmountField = row.querySelector('[name="discount_amount[]"]');
 
-            let amount = parseFloat(rate) * parseInt(qty);
-            amountField.value = isNaN(amount) ? 0 : amount.toFixed(2);
+    let total = rate * qty;
+    let discountAmount = (total * discountPercent) / 100;
+    let finalAmount = total - discountAmount;
+    discountAmountField.value = discountAmount.toFixed(2);
+    amountField.value = finalAmount.toFixed(2);
+}
+
+
+        function addMedicineRow() {
+            let table = document.getElementById("medicinesTable").getElementsByTagName('tbody')[0];
+            let rowCount = table.rows.length + 1;
+
+            let row = table.insertRow();
+            row.innerHTML = `
+                <td><input type="text" name="medicine[]" placeholder="Medicine Name"></td>
+        <td><input type="text" name="hsn[]" placeholder="HSN Code"></td>
+        <td><input type="text" name="batch[]" placeholder="Batch"></td>
+        <td><input type="date" name="expiry[]"></td>
+        <td><input type="text" name="pack[]" placeholder="Pack"></td>
+        <td><input type="number" name="rate[]" placeholder="Rate" step="0.01"></td>
+        <td><input type="number" name="mrp[]" placeholder="MRP" step="0.01"></td>
+        <td><input type="number" name="purchase_price[]" placeholder="Purchase Price" step="0.01"></td>
+        <td><input type="number" name="quantity[]" min="0" value="0" oninput="calculateAmount(this)"></td>
+        <td><input type="number" name="amount[]" value="0" readonly></td>
+        <td><button type="button" class="delete-btn" onclick="removeMedicineRow(this)">❌</button></td>
+
+            `;
+        }
+
+        function removeMedicineRow(button) {
+            let row = button.parentNode.parentNode;
+            row.parentNode.removeChild(row);
         }
     </script>
 

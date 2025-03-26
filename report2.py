@@ -33,7 +33,7 @@ def generate_invoice(invoice_data, medicines, pdf_path):
     c.setFont("Helvetica-Bold", 10)
     y_position = 490
     headers = ["PARTICULARS", "HSN", "PACK", "QTY", "FREE", "RATE", "SGST", "CGST", "AMOUNT", "MRP", "BATCH / EXP"]
-    x_positions = [50, 150, 200, 250, 300, 350, 400, 450, 500, 550, 650]
+    x_positions = [50, 150, 200, 250, 300, 350, 400, 450, 500, 580, 650]
 
     for i, header in enumerate(headers):
         c.drawString(x_positions[i], y_position, header)
@@ -48,11 +48,12 @@ def generate_invoice(invoice_data, medicines, pdf_path):
     total_discount = 0
     total_items = len(medicines)
 
+    total_discount = float(invoice_data.get("discount", 0))
     y_position -= 15  # Start position for data rows
 
     for med in medicines:
         name = med.get("name", "")
-        hsn = med.get("hsn", "")
+        hsn = med.get("hsn_code", "")
         pack = med.get("pack", "")
         qty = med.get("qty", 0)
         rate = med.get("rate", 0)
@@ -63,7 +64,6 @@ def generate_invoice(invoice_data, medicines, pdf_path):
         amount = qty * rate
         sgst = amount * 0.05
         cgst = amount * 0.05
-        discount = 0
 
         c.setFont("Helvetica", 10)
         values = [name, hsn, pack, str(qty), "0", f"{rate:.2f}", f"{sgst:.2f}", f"{cgst:.2f}", f"{amount:.2f}",
@@ -75,7 +75,6 @@ def generate_invoice(invoice_data, medicines, pdf_path):
         total_amount += amount
         total_sgst += sgst
         total_cgst += cgst
-        total_discount += discount
 
         y_position -= 15  # Move down for the next row
 
@@ -88,10 +87,16 @@ def generate_invoice(invoice_data, medicines, pdf_path):
 
     c.setFont("Helvetica-Bold", 10)
     summary_headers = ["SUB TOTAL", "DISCOUNT", "SGST", "CGST", "CR/DR NOTE", "NET TOTAL", "PARTY TOTAL", "ITEMS"]
+
+    net_total = total_amount - total_discount
+    total_sgst = net_total * 0.05
+    total_cgst = net_total * 0.05
+    grand_total = net_total + total_sgst + total_cgst
+
     summary_values = [
         f"{total_amount:.2f}", f"{total_discount:.2f}", f"{total_sgst:.2f}", f"{total_cgst:.2f}",
-        "N/A", f"{total_amount + total_sgst + total_cgst:.2f}",
-        f"{total_amount + total_sgst + total_cgst:.2f}", f"{total_items}"
+        "N/A", f"{grand_total:.2f}",
+        f"{grand_total:.2f}", f"{total_items}"
     ]
 
     x_summary_positions = [50, 150, 220, 280, 340, 420, 520, 620]
@@ -108,7 +113,7 @@ def generate_invoice(invoice_data, medicines, pdf_path):
 
     # Amount in Words (Fixing long decimal issue)
     rounded_total = round(total_amount + total_sgst + total_cgst)  # Round to nearest integer
-    amount_in_words = num2words(rounded_total, lang='en').capitalize() + " Only"
+    amount_in_words =num2words(rounded_total, lang='en').capitalize() + " Only"
 
     c.setFont("Helvetica-Bold", 12)
     c.drawString(50, y_position - 15, f"Rs. {amount_in_words}")

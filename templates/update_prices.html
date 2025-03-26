@@ -1,53 +1,56 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-    <title>Update Prices</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Update Medicine Prices</title>
     <style>
         body {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            min-height: 100vh;
-            background-color: #f9f9f9;
             font-family: Arial, sans-serif;
+            margin: 20px;
+            background-color: #f4f4f4;
         }
-        h2 {
-            margin-bottom: 20px;
+        form {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0px 0px 10px gray;
+            max-width: 100%;
+            margin: auto;
         }
         table {
-            border: 2px solid black;
-            width: 90%;
-            text-align: center;
-            font-size: 18px;
-            background: white;
-            box-shadow: 0px 0px 15px gray;
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
         }
         th, td {
-            border: 2px solid black;
+            border: 1px solid black;
             padding: 12px;
-            height: 50px;
+            text-align: center;
+            height: 40px;
         }
         th {
             background-color: #f4f776;
-            font-weight: bold;
         }
         input[type="text"], input[type="number"] {
-            font-size: 16px;
-            padding: 8px;
-            width: 150px;
-            text-align: center;
+            width: 100%;
+            padding: 10px;
+            box-sizing: border-box;
+        }
+        input[readonly] {
+            background-color: #e0e0e0;
+            cursor: not-allowed;
         }
         button {
-            font-size: 18px;
-            padding: 12px 25px;
+            padding: 10px;
+            font-size: 16px;
             color: white;
             border: none;
             cursor: pointer;
-            margin-top: 20px;
             margin-right: 10px;
         }
         .update-btn {
-            background-color: #007BFF;
+            background-color: #007bff;
         }
         .update-btn:hover {
             background-color: #0056b3;
@@ -58,31 +61,75 @@
         .set-btn:hover {
             background-color: #1e7e34;
         }
+        .delete-btn {
+            background-color: red;
+            padding: 5px;
+            font-size: 14px;
+        }
+        .delete-btn:hover {
+            background-color: darkred;
+        }
     </style>
 </head>
 <body>
     <h2>Update Medicine Prices</h2>
-    <form method="post">
-        <table>
-            <tr>
-                <th>Medicine Name</th>
-                <th>MRP</th>
-                <th>Rate</th>
-                <th>Purchase Price</th>
-            </tr>
-            {% for medicine in medicines %}
-            <tr>
-                <td>{{ medicine.name }}</td>
-                <td><input type="number" name="mrp_{{ medicine.name }}" value="{{ medicine.mrp }}" step="0.01"></td>
-                <td><input type="number" name="rate_{{ medicine.name }}" value="{{ medicine.rate }}" step="0.01"></td>
-                <td><input type="number" name="purchase_price_{{ medicine.name }}" value="{{ medicine.purchase_price }}" step="0.01"></td>
-                <input type="hidden" name="name" value="{{ medicine.name }}">
-            </tr>
-            {% endfor %}
+    <form id="priceForm" action="{{ url_for('update_prices') }}" method="post">
+        <input type="hidden" id="action" name="action" value="update_price">
+        <table id="updateMedicineTable">
+            <thead>
+                <tr>
+                    <th>Medicine Name</th>
+                    <th>HSN Code</th>
+                    <th>Rate</th>
+                    <th>MRP</th>
+                    <th>Purchase Price</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for medicine in medicines %}
+                <tr>
+                    <td><input type="text" name="medicine_{{ loop.index }}" value="{{ medicine.name }}"></td>
+                    <td><input type="text" name="hsn_{{ loop.index }}" value="{{ medicine.hsn_code }}" readonly></td>
+                    <td><input type="number" name="rate_{{ loop.index }}" value="{{ medicine.rate }}" step="0.01"></td>
+                    <td><input type="number" name="mrp_{{ loop.index }}" value="{{ medicine.mrp }}" step="0.01"></td>
+                    <td><input type="number" name="purchase_price_{{ loop.index }}" value="{{ medicine.purchase_price }}" step="0.01"></td>
+                    <td>
+                        <button type="button" class="delete-btn" onclick="deleteMedicine('{{ medicine.hsn_code }}', this)">❌</button>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
         </table>
         <br>
-        <button type="submit" name="action" value="update" class="update-btn">Update Price</button>
-        <button type="submit" name="action" value="set" class="set-btn">Set Price</button>
+        <button type="button" class="update-btn" onclick="submitForm('update_price')">Update Price</button>
+        <button type="button" class="set-btn" onclick="submitForm('set_price')">Set Price</button>
     </form>
+
+    <script>
+        function submitForm(action) {
+            document.getElementById("action").value = action;
+            document.getElementById("priceForm").submit();
+        }
+
+        function deleteMedicine(hsnCode, button) {
+            if (confirm("Are you sure you want to delete this medicine?")) {
+                fetch('/delete_medicine', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ hsn_code: hsnCode })
+                })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) {
+                        let row = button.closest('tr');
+                        row.remove();
+                    } else {
+                        alert("Failed to delete medicine.");
+                    }
+                });
+            }
+        }
+    </script>
 </body>
 </html>
