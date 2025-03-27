@@ -154,28 +154,28 @@
     let finalAmount = total - discountAmount;
     discountAmountField.value = discountAmount.toFixed(2);
     amountField.value = finalAmount.toFixed(2);
-}
 
-
+        }
         function addMedicineRow() {
             let table = document.getElementById("medicinesTable").getElementsByTagName('tbody')[0];
             let rowCount = table.rows.length + 1;
 
             let row = table.insertRow();
             row.innerHTML = `
-                <td><input type="text" name="medicine[]" placeholder="Medicine Name"></td>
+        <td><input type="text" name="medicine[]" placeholder="Medicine Name"></td>
         <td><input type="text" name="hsn[]" placeholder="HSN Code"></td>
         <td><input type="text" name="batch[]" placeholder="Batch"></td>
         <td><input type="date" name="expiry[]"></td>
         <td><input type="text" name="pack[]" placeholder="Pack"></td>
-        <td><input type="number" name="rate[]" placeholder="Rate" step="0.01"></td>
+        <td><input type="number" name="rate[]" placeholder="Rate" step="0.01" oninput="calculateAmount(this)"></td>
         <td><input type="number" name="mrp[]" placeholder="MRP" step="0.01"></td>
         <td><input type="number" name="purchase_price[]" placeholder="Purchase Price" step="0.01"></td>
         <td><input type="number" name="quantity[]" min="0" value="0" oninput="calculateAmount(this)"></td>
+        <td><input type="number" name="discount[]" min="0" max="100" value="0" oninput="calculateAmount(this)"></td>
+        <td><input type="number" name="discount_amount[]" value="0" readonly></td>
         <td><input type="number" name="amount[]" value="0" readonly></td>
         <td><button type="button" class="delete-btn" onclick="removeMedicineRow(this)">❌</button></td>
-
-            `;
+    `;
         }
 
         function removeMedicineRow(button) {

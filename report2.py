@@ -112,7 +112,7 @@ def generate_invoice(invoice_data, medicines, pdf_path):
     c.line(50, y_position + 5, 792 - 50, y_position + 5)
 
     # Amount in Words (Fixing long decimal issue)
-    rounded_total = round(total_amount + total_sgst + total_cgst)  # Round to nearest integer
+    rounded_total = round(grand_total)  # Round to nearest integer
     amount_in_words =num2words(rounded_total, lang='en').capitalize() + " Only"
 
     c.setFont("Helvetica-Bold", 12)
