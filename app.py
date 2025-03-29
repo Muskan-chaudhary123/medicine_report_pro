@@ -2,52 +2,50 @@ from flask import Flask, render_template, request, send_file, redirect, url_for,
 import sqlite3
 import os
 from datetime import datetime
+
+from models.medicine_model import Medicine
 from report2 import generate_invoice as generate_invoice_pdf
 from invoice_db import store_data
 from num2words import num2words
 
+from services.service_utils import get_next_invoice_number
+from utils import get_logger, get_db_connection, configure_sqlalchemy, db
+
 app = Flask(__name__)
 
-# Database Connection
-def get_db_connection():
-    conn = sqlite3.connect('invoice_data.db')
-    conn.row_factory = sqlite3.Row
-    return conn
+app_logger = get_logger()
+configure_sqlalchemy(app)
 
-# Get Next Invoice Number
-def get_next_invoice_number():
-    conn = get_db_connection()
-    cursor = conn.cursor()
-    cursor.execute("SELECT COALESCE(MAX(number), 0) + 1 FROM invoices")
-    next_number = cursor.fetchone()[0] or 1
-    conn.close()
-    return next_number
+with app.app_context():
+    db.create_all()
 
-# Home Page - Invoice Form
+
 @app.route('/')
 def index():
     try:
-        conn = get_db_connection()
-        cursor = conn.cursor()
-        cursor.execute("SELECT name, hsn_code, batch, expiry, pack, rate, mrp, purchase_price, qty, amount FROM medicines")
-        medicines = [dict(row) for row in cursor.fetchall()]
+        medicines = Medicine.query.all()
+        # conn = get_db_connection()
+        # cursor = conn.cursor()
+        # cursor.execute(
+        #     "SELECT name, hsn_code, batch, expiry, pack, rate, mrp, purchase_price, qty, amount FROM medicines")
+        # medicines = [dict(row) for row in cursor.fetchall()]
+        app_logger.info("Loaded data successfully for medicine")
         return render_template("index.html", medicines=medicines)
     except Exception as e:
-        #print(f"❌ Error: {e}")
+        app_logger.exception(f"Error loading data:{e}")
         return "Error loading data", 500
-    finally:
-        conn.close()
 
-# Add Medicine
-@app.route('/add_medicine', methods=['POST'])
+
+@app.route('/add_medicine', methods=['POST','GET'])
 def add_medicine():
     try:
+        if request.method=='GET':
+            return render_template("add_medicine.html")
 
         name = request.form.get("name")
         batch = request.form.get("batch")
 
         if not name or not batch:
-
             return "Medicine name and batch number are required!", 400
 
         hsn_code = request.form.get("hsn_code")
@@ -59,24 +57,29 @@ def add_medicine():
         qty = int(request.form.get("qty", 0) or 0)
         amount = rate * qty
 
-        conn = get_db_connection()
-        cursor = conn.cursor()
+        # conn = get_db_connection()
+        # cursor = conn.cursor()
+        #
+        # sql = """
+        #     INSERT INTO medicines (name, hsn_code, batch, expiry, pack, rate, mrp, purchase_price, qty, amount)
+        #     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        # """
+        # values = (name, hsn_code, batch, expiry, pack, rate, mrp, purchase_price, qty, amount)
+        #
+        # cursor.execute(sql, values)
+        # conn.commit()
 
-        sql = """
-            INSERT INTO medicines (name, hsn_code, batch, expiry, pack, rate, mrp, purchase_price, qty, amount)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """
-        values = (name, hsn_code, batch, expiry, pack, rate, mrp, purchase_price, qty, amount)
-
-        cursor.execute(sql, values)
-        conn.commit()
-
-        cursor.execute("SELECT * FROM medicines")
-        data = cursor.fetchall()
-        conn.close()
+        # cursor.execute("SELECT * FROM medicines")
+        # data = cursor.fetchall()
+        # conn.close()
+        medicine = Medicine(name=name, hsn_code=hsn_code, batch=batch,purchase_price=purchase_price,expiry=expiry,
+                            pack_size=pack, mrp=mrp, selling_price=rate, amount=amount)
+        db.session.add(medicine)
+        db.session.commit()
         return redirect(url_for('index'))
 
     except Exception as e:
+        app_logger.exception(f"Error adding medicine: {e}")
         return f"Error: {str(e)}", 500
 
 
@@ -96,6 +99,7 @@ def delete_medicine(medicine_id):
         return jsonify({"error": str(e)}), 500
     finally:
         conn.close()
+
 
 # Update Prices
 @app.route('/update_prices', methods=['GET', 'POST'])
@@ -129,10 +133,12 @@ def update_prices():
         else:
             return redirect(url_for('update_prices'))
 
-    cursor.execute("SELECT name, hsn_code, rate, mrp, purchase_price FROM medicines")
-    medicines = cursor.fetchall()
-    conn.close()
-    return render_template("update_prices.html", medicines=medicines)
+    else:
+        # cursor.execute("SELECT name, hsn_code, rate, mrp, purchase_price FROM medicines")
+        # medicines = cursor.fetchall()
+        # conn.close()
+        medicines = Medicine.query.all()
+        return render_template("update_prices.html", medicines=medicines)
 
 
 @app.route('/generate_invoice', methods=['POST', 'GET'])
@@ -167,13 +173,12 @@ def generate_invoice():
         # New Discount Field
 
         list_lengths = [len(medicine_names), len(hsn_codes), len(batch_numbers), len(expiry_dates),
-                        len(pack_sizes), len(rates), len(mrps), len(purchase_prices), len(quantities),]
+                        len(pack_sizes), len(rates), len(mrps), len(purchase_prices), len(quantities), ]
         if len(set(list_lengths)) > 1:
             return f"Error: Mismatched list lengths {list_lengths}", 400
 
         medicines = []
         total_amount = 0
-
 
         for i in range(len(batch_numbers)):  # Loop through all medicines
             batch = batch_numbers[i]

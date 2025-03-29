@@ -95,7 +95,7 @@
                     <td><input type="number" name="mrp_{{ loop.index }}" value="{{ medicine.mrp }}" step="0.01"></td>
                     <td><input type="number" name="purchase_price_{{ loop.index }}" value="{{ medicine.purchase_price }}" step="0.01"></td>
                     <td>
-                        <button type="button" class="delete-btn" onclick="deleteMedicine('{{ medicine.hsn_code }}', this)">❌</button>
+                        <button type="button" class="delete-btn" onclick="deleteMedicine('{{ medicine.hsn_code }}', this)">Delete</button>
                     </td>
                 </tr>
                 {% endfor %}
@@ -104,6 +104,8 @@
         <br>
         <button type="button" class="update-btn" onclick="submitForm('update_price')">Update Price</button>
         <button type="button" class="set-btn" onclick="submitForm('set_price')">Set Price</button>
+        <button type="button" class="set-btn" onclick="submitForm('set_price')">Add new medicine</button>
+
     </form>
 
     <script>
