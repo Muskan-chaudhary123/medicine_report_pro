@@ -3,12 +3,23 @@ from reportlab.lib.pagesizes import landscape, letter
 from reportlab.pdfgen import canvas
 from num2words import num2words
 
+
+def get_attr(obj, key, default=""):
+    if isinstance(obj, dict):
+        return obj.get(key, default)
+    return getattr(obj, key, default)
+
 def generate_invoice(invoice_data, medicines, pdf_path):
+    doctor = get_attr(invoice_data, 'doctor', 'N/A')
+    number = get_attr(invoice_data, 'number', 'N/A')
+    date = get_attr(invoice_data, 'date', 'N/A')
+    state = get_attr(invoice_data, 'state', 'N/A')
+    discount = float(get_attr(invoice_data, 'discount', 0))
+
     c = canvas.Canvas(pdf_path, pagesize=landscape(letter))
     width, height = landscape(letter)
 
-    # Set background color (Light Pink: #FFC0CB)
-    # Set background color (Light Pink: #FFC0CB)
+
     c.setFillColorRGB(1, 0.75, 0.79)
     c.rect(0, 0, width, height, fill=True, stroke=False)
 
@@ -22,12 +33,10 @@ def generate_invoice(invoice_data, medicines, pdf_path):
 
     # Invoice Details
     c.setFont("Helvetica-Bold", 10)
-    c.drawString(50, 530, f"TO: {invoice_data.get('Doctor', '')}")
-    c.drawString(500, 530, f"ESTIMATE NO: {invoice_data.get('number', '')}")
-    c.drawString(650, 530, f"DATED: {invoice_data.get('date', '')}")
-
-    # One line space before STATE
-    c.drawString(50, 510, f"STATE: {invoice_data.get('state', '')}")
+    c.drawString(50, 530, f"TO: {doctor}")
+    c.drawString(500, 530, f"ESTIMATE NO: {number}")
+    c.drawString(650, 530, f"DATED: {date}")
+    c.drawString(50, 510, f"STATE: {state}")
 
     # Table Headers
     c.setFont("Helvetica-Bold", 10)
@@ -48,18 +57,18 @@ def generate_invoice(invoice_data, medicines, pdf_path):
     total_discount = 0
     total_items = len(medicines)
 
-    total_discount = float(invoice_data.get("discount", 0))
-    y_position -= 15  # Start position for data rows
-
+    #total_discount = float(invoice_data.get("discount", 0))
+    total_discount = float(get_attr(invoice_data, "discount", 0))
+    y_position -= 15
     for med in medicines:
-        name = med.get("name", "")
-        hsn = med.get("hsn_code", "")
-        pack = med.get("pack", "")
-        qty = med.get("qty", 0)
-        rate = med.get("rate", 0)
-        mrp = med.get("mrp", 0)
-        batch = med.get("batch", "")
-        expiry = med.get("expiry", "")
+        name = get_attr(med, "name", "")
+        hsn = get_attr(med, "hsn_code", "")
+        pack = get_attr(med, "pack", "")
+        qty = int(get_attr(med, "qty", 0))
+        rate = float(get_attr(med, "rate", 0))
+        mrp = float(get_attr(med, "mrp", 0))
+        batch = get_attr(med, "batch", "")
+        expiry = get_attr(med, "expiry", "")
 
         amount = qty * rate
         sgst = amount * 0.05
@@ -76,9 +85,7 @@ def generate_invoice(invoice_data, medicines, pdf_path):
         total_sgst += sgst
         total_cgst += cgst
 
-        y_position -= 15  # Move down for the next row
-
-    # Move the summary section to the bottom-most position
+        y_position -= 15
     y_position = 50  # Set it to the bottom margin
 
     # Summary Table
@@ -112,7 +119,7 @@ def generate_invoice(invoice_data, medicines, pdf_path):
     c.line(50, y_position + 5, 792 - 50, y_position + 5)
 
     # Amount in Words (Fixing long decimal issue)
-    rounded_total = round(grand_total)  # Round to nearest integer
+    rounded_total = round(float(grand_total)) if grand_total else 0 # Round to nearest integer
     amount_in_words =num2words(rounded_total, lang='en').capitalize() + " Only"
 
     c.setFont("Helvetica-Bold", 12)

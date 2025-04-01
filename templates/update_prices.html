@@ -90,12 +90,15 @@
                 {% for medicine in medicines %}
                 <tr>
                     <td><input type="text" name="medicine_{{ loop.index }}" value="{{ medicine.name }}"></td>
-                    <td><input type="text" name="hsn_{{ loop.index }}" value="{{ medicine.hsn_code }}" readonly></td>
+                    <td>
+                        <input type="hidden" name="hsn_{{ loop.index }}" value="{{ medicine.hsn_code }}">
+                        {{ medicine.hsn_code }}
+                    </td>
                     <td><input type="number" name="rate_{{ loop.index }}" value="{{ medicine.rate }}" step="0.01"></td>
                     <td><input type="number" name="mrp_{{ loop.index }}" value="{{ medicine.mrp }}" step="0.01"></td>
                     <td><input type="number" name="purchase_price_{{ loop.index }}" value="{{ medicine.purchase_price }}" step="0.01"></td>
                     <td>
-                        <button type="button" class="delete-btn" onclick="deleteMedicine('{{ medicine.hsn_code }}', this)">❌</button>
+                        <button type="button" class="delete-btn" onclick="deleteMedicine('{{medicine.hsn_code }}', this)">❌</button>
                     </td>
                 </tr>
                 {% endfor %}
@@ -111,25 +114,43 @@
             document.getElementById("action").value = action;
             document.getElementById("priceForm").submit();
         }
-
         function deleteMedicine(hsnCode, button) {
-            if (confirm("Are you sure you want to delete this medicine?")) {
-                fetch('/delete_medicine', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ hsn_code: hsnCode })
-                })
-                .then(response => response.json())
-                .then(data => {
-                    if (data.success) {
-                        let row = button.closest('tr');
-                        row.remove();
-                    } else {
-                        alert("Failed to delete medicine.");
-                    }
-                });
+    let row = button.closest("tr");
+
+    console.log("Trying to delete medicine with HSN Code:", hsnCode);
+
+    if (!hsnCode || hsnCode.trim() === "") {
+        alert("HSN Code is missing!");
+        return;
+    }
+
+    if (confirm("Are you sure you want to delete this medicine?")) {
+        fetch(`/delete_medicine/${encodeURIComponent(hsnCode)}`, {
+            method: 'DELETE',
+            headers: { 'Content-Type': 'application/json' }
+        })
+        .then(response => {
+            if (!response.ok) {
+                return response.text().then(text => { throw new Error(text); });
             }
-        }
+            return response.json();
+        })
+        .then(data => {
+            console.log("Response from server:", data);
+
+            if (data.message) {
+                row.remove();
+            } else {
+                alert("Failed to delete medicine: " + data.error);
+            }
+        })
+        .catch(error => {
+            console.error('Fetch error:', error);
+            alert("Error deleting medicine: " + error.message);
+        });
+    }
+}
+
     </script>
 </body>
 </html>

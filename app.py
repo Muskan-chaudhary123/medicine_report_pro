@@ -1,54 +1,46 @@
 from flask import Flask, render_template, request, send_file, redirect, url_for, jsonify
-import sqlite3
 import os
 from datetime import datetime
+from models.invoice_models import Invoice
+from models.medicine_model import Medicine
+from models.models import TaxDetail
 from report2 import generate_invoice as generate_invoice_pdf
 from invoice_db import store_data
 from num2words import num2words
+from services.service_utils import get_next_invoice_number
+from utils import get_logger,  configure_sqlalchemy, db
 
 app = Flask(__name__)
 
-# Database Connection
-def get_db_connection():
-    conn = sqlite3.connect('invoice_data.db')
-    conn.row_factory = sqlite3.Row
-    return conn
+app_logger = get_logger()
+configure_sqlalchemy(app)
 
-# Get Next Invoice Number
-def get_next_invoice_number():
-    conn = get_db_connection()
-    cursor = conn.cursor()
-    cursor.execute("SELECT COALESCE(MAX(number), 0) + 1 FROM invoices")
-    next_number = cursor.fetchone()[0] or 1
-    conn.close()
-    return next_number
+with app.app_context():
+    db.create_all()
 
-# Home Page - Invoice Form
 @app.route('/')
 def index():
     try:
-        conn = get_db_connection()
-        cursor = conn.cursor()
-        cursor.execute("SELECT name, hsn_code, batch, expiry, pack, rate, mrp, purchase_price, qty, amount FROM medicines")
-        medicines = [dict(row) for row in cursor.fetchall()]
+        medicines = Medicine.query.all()
+        app_logger.info("Loaded data successfully for medicine")
         return render_template("index.html", medicines=medicines)
     except Exception as e:
-        #print(f"❌ Error: {e}")
+        app_logger.exception(f"Error loading data:{e}")
         return "Error loading data", 500
-    finally:
-        conn.close()
 
-# Add Medicine
-@app.route('/add_medicine', methods=['POST'])
+
+@app.route('/add_medicine', methods=['POST','GET'])
 def add_medicine():
     try:
-
+        if request.method=='GET':
+            return render_template("add_medicine.html")
         name = request.form.get("name")
         batch = request.form.get("batch")
-
         if not name or not batch:
-
+            app_logger.warning("Medicine name or batch is missing!")
             return "Medicine name and batch number are required!", 400
+        app_logger.info(f"Adding new medicine: {name}, batch: {batch}")
+
 
         hsn_code = request.form.get("hsn_code")
         expiry = request.form.get("expiry")
@@ -59,80 +51,86 @@ def add_medicine():
         qty = int(request.form.get("qty", 0) or 0)
         amount = rate * qty
 
-        conn = get_db_connection()
-        cursor = conn.cursor()
-
-        sql = """
-            INSERT INTO medicines (name, hsn_code, batch, expiry, pack, rate, mrp, purchase_price, qty, amount)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """
-        values = (name, hsn_code, batch, expiry, pack, rate, mrp, purchase_price, qty, amount)
-
-        cursor.execute(sql, values)
-        conn.commit()
-
-        cursor.execute("SELECT * FROM medicines")
-        data = cursor.fetchall()
-        conn.close()
+        medicine = Medicine(name=name, hsn_code=hsn_code, batch=batch,purchase_price=purchase_price,expiry=expiry,
+                            pack=pack, mrp=mrp, rate=rate)
+        db.session.add(medicine)
+        db.session.commit()
         return redirect(url_for('index'))
 
     except Exception as e:
+        app_logger.exception(f"Error adding medicine: {e}")
         return f"Error: {str(e)}", 500
 
 
 # Delete Medicine
-@app.route('/delete_medicine/<int:medicine_id>', methods=['DELETE'])
-def delete_medicine(medicine_id):
+@app.route('/delete_medicine/<string:hsn_code>', methods=['DELETE'])
+def delete_medicine(hsn_code):
     try:
-        conn = get_db_connection()
-        cursor = conn.cursor()
-        cursor.execute('SELECT id FROM medicines WHERE id=?', (medicine_id,))
-        if not cursor.fetchone():
-            return jsonify({"error": "Medicine not found"}), 404
-        cursor.execute('DELETE FROM medicines WHERE id=?', (medicine_id,))
-        conn.commit()
+        app.logger.info(f"Deleting medicine with HSN Code: {hsn_code}")
+        medicines = db.session.execute(
+            db.select(Medicine).filter_by(hsn_code=hsn_code)
+        ).scalars().all()
+
+        if not medicines:
+            return jsonify({"error":"Medicine not fount"}),400
+
+        for medicine in medicines:
+            db.session.delete(medicine)
+
+        db.session.commit()
+
         return jsonify({"message": "Medicine deleted successfully"}), 200
-    except sqlite3.Error as e:
-        return jsonify({"error": str(e)}), 500
-    finally:
-        conn.close()
+    except Exception as e:
+        db.session.rollback()
+        app.logger.error(f"Error deleting medicine with HSN CODE {hsn_code}:{str(e)}")
+        return jsonify({"error": "An error occurred while deleting medicine"}), 500
 
 # Update Prices
 @app.route('/update_prices', methods=['GET', 'POST'])
 def update_prices():
-    conn = get_db_connection()
-    cursor = conn.cursor()
-
     if request.method == 'POST':
         action = request.form.get("action")
+        try:
+            app_logger.info(f"Received update prices request with action: {action}")
+            for key in request.form:
+                if key.startswith("medicine_"):
+                    index = key.split("_")[1]
+                    name = request.form.get(f"medicine_{index}")
+                    hsn_code = request.form.get(f"hsn_{index}")
+                    rate = float(request.form.get(f"rate_{index}", "0") or "0")
+                    mrp = float(request.form.get(f"mrp_{index}", 0))
+                    purchase_price = float(request.form.get(f"purchase_price_{index}", 0))
 
-        for key in request.form:
-            if key.startswith("medicine_"):
-                index = key.split("_")[1]
-                name = request.form.get(f"medicine_{index}")
-                hsn_code = request.form.get(f"hsn_{index}")
-                rate = float(request.form.get(f"rate_{index}", 0))
-                mrp = float(request.form.get(f"mrp_{index}", 0))
-                purchase_price = float(request.form.get(f"purchase_price_{index}", 0))
+                    medicine = Medicine.query.filter_by(hsn_code=hsn_code).first()
 
-                cursor.execute("""
-                    UPDATE medicines 
-                    SET name = ?, rate = ?, mrp = ?, purchase_price = ? 
-                    WHERE hsn_code = ?
-                """, (name, rate, mrp, purchase_price, hsn_code))
+                    if medicine:
+                        medicine.name = name
+                        medicine.rate = rate
+                        medicine.mrp = mrp
+                        medicine.purchase_price = purchase_price
+                        app_logger.info(f"Updated medicine {name}")
 
-        conn.commit()
+            db.session.commit()
+            app_logger.info("Prices updated and changes committed to the database.")
 
-        if action == "set_price":
-            conn.close()
-            return redirect(url_for('index'))
-        else:
-            return redirect(url_for('update_prices'))
+            if action == "set_price":
+                app_logger.info("Redirecting to index after 'set_price' action.")
+                return redirect(url_for('index'))
+            else:
+                app_logger.info("Redirecting back to update prices after non-'set_price' action.")
+                return redirect(url_for('update_prices'))
 
-    cursor.execute("SELECT name, hsn_code, rate, mrp, purchase_price FROM medicines")
-    medicines = cursor.fetchall()
-    conn.close()
-    return render_template("update_prices.html", medicines=medicines)
+        except Exception as e:
+            db.session.rollback()
+            app_logger.error(f"Error occurred while updating prices: {str(e)}")
+            return f"An error occurred: {str(e)}", 500
+        finally:
+            db.session.close()
+
+    else:
+        app_logger.info("Rendering the 'update_prices' page")
+        medicines = Medicine.query.all()
+        return render_template("update_prices.html", medicines=medicines)
 
 
 @app.route('/generate_invoice', methods=['POST', 'GET'])
@@ -142,24 +140,19 @@ def generate_invoice():
 
     try:
         invoice_number = get_next_invoice_number()
+        print("Generated Invoice Number:", invoice_number)
+        while db.session.query(Invoice).filter_by(number=invoice_number).first():
+            invoice_number += 1
+            app_logger.info(f"Invoice number {invoice_number} already exists. Incrementing to next number.")
+
         invoice_date = datetime.now().strftime('%Y-%m-%d')
-        doctor = request.form.get('Doctor', 'Unknown')
+        doctor = request.form.get('doctor', 'Unknown')
         state_code = request.form.get('state', '05')
-
-        conn = get_db_connection()
-        cursor = conn.cursor()
-
-        # Fetch existing medicines from the database
-        cursor.execute(
-            "SELECT name, hsn_code, batch, expiry, pack, rate, mrp, purchase_price, qty, amount FROM medicines")
-        db_medicines = {row[2]: row for row in cursor.fetchall()}  # Map batch numbers to medicine details
-
-        # Extract list values from form
         medicine_names = request.form.getlist('medicine[]')
         hsn_codes = request.form.getlist('hsn[]')
         batch_numbers = request.form.getlist('batch[]')
         expiry_dates = request.form.getlist('expiry[]')
-        pack_sizes = request.form.getlist('pack[]')
+        packs = request.form.getlist('pack[]')
         rates = request.form.getlist('rate[]')
         mrps = request.form.getlist('mrp[]')
         purchase_prices = request.form.getlist('purchase_price[]')
@@ -167,90 +160,105 @@ def generate_invoice():
         # New Discount Field
 
         list_lengths = [len(medicine_names), len(hsn_codes), len(batch_numbers), len(expiry_dates),
-                        len(pack_sizes), len(rates), len(mrps), len(purchase_prices), len(quantities),]
+                        len(packs), len(rates), len(mrps), len(purchase_prices), len(quantities), ]
         if len(set(list_lengths)) > 1:
+            app_logger.error(f"Error: Mismatched list lengths {list_lengths}")
             return f"Error: Mismatched list lengths {list_lengths}", 400
 
         medicines = []
         total_amount = 0
-
+        existing_medicines = {med.batch: med for med in Medicine.query.all()}
 
         for i in range(len(batch_numbers)):  # Loop through all medicines
             batch = batch_numbers[i]
             qty = int(quantities[i]) if quantities[i] else 0
             rate = float(rates[i]) if rates[i] else 0
-
             amount = qty * rate
             total_amount += amount
 
-            if batch in db_medicines:
-                # If medicine exists, fetch details
-                name, hsn_code, batch, expiry, pack, rate, mrp, purchase_price, _, _ = db_medicines[batch]
+            if batch in existing_medicines:
+                medicine = existing_medicines[batch]
+                app_logger.info(f"Found existing medicine with batch {batch}. No new record added.")
+
             else:
-                # If medicine does not exist, use provided form data
-                name = medicine_names[i]
-                hsn_code = hsn_codes[i]
-                expiry = expiry_dates[i]
-                pack = pack_sizes[i]
-                rate = float(rates[i])
-                mrp = float(mrps[i])
-                purchase_price = float(purchase_prices[i])
-
-                # Store new medicine in the database
-                cursor.execute(
-                    """INSERT INTO medicines (name, hsn_code, batch, expiry, pack, rate, mrp, purchase_price, qty, amount) 
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                    (name, hsn_code, batch, expiry, pack, rate, mrp, purchase_price, qty, amount),
+                medicine = Medicine(
+                    name=medicine_names[i],
+                    hsn_code=hsn_codes[i],
+                    batch=batch,
+                    expiry=expiry_dates[i],
+                    pack=packs[i],
+                    rate=float(rates[i]),
+                    mrp=float(mrps[i]),
+                    purchase_price=float(purchase_prices[i])
                 )
+                db.session.add(medicine)
+                db.session.commit()
+                app_logger.info(f"New medicine added: {medicine.name} (HSN Code: {hsn_codes[i]}, Batch: {batch})")
 
-            # Store medicine details in the invoice
-            medicines.append({
-                "name": name, "hsn_code": hsn_code, "pack": pack, "rate": rate, "qty": qty,
-                "amount": amount, "purchase_price": purchase_price, "batch": batch,
-                "expiry": expiry, "mrp": mrp
-            })
+        medicines.append({
+            "name": medicine.name, "hsn_code": medicine.hsn_code, "pack": medicine.pack,
+            "rate": medicine.rate,
+            "qty": qty, "amount": amount, "purchase_price": medicine.purchase_price, "batch": medicine.batch,
+            "expiry": medicine.expiry, "mrp": medicine.mrp
+        })
 
         # Invoice calculations
         subtotal = total_amount
-        discount_amounts = request.form.getlist("discount_amount[]")  # Get all discount values
-        discount_amount = sum(float(d) for d in discount_amounts if d)  # Sum up discounts
+        discount_amounts = request.form.getlist("discount_amount[]")
+        discount_amount = sum(float(d) for d in discount_amounts if d)
         sgst = subtotal * 0.05
         cgst = subtotal * 0.05
         total = subtotal - discount_amount + sgst + cgst
         amount_words = num2words(total, lang='en').capitalize() + " Only"
 
-        print(f"✅ Discount Applied: {discount_amount}")
-        print(f"✅ Subtotal: {subtotal}, CGST: {cgst}, SGST: {sgst}, Total: {total}")
-
         # Invoice data dictionary
+        invoice = Invoice(number=invoice_number,date=invoice_date,doctor=doctor,state=state_code,amount_words=amount_words,net_total= total,subtotal=subtotal,discount=discount_amount)
+        invoice.number=invoice_number
+        db.session.add(invoice)
+        db.session.commit()
+
+        tax = TaxDetail(invoice_id=invoice.id,amount_words=amount_words,discount=discount_amount,cgst=cgst,sgst=sgst,total=total,subtotal=subtotal)
+        db.session.add(tax)
+        db.session.commit()
         invoice_data = {
-            "number": invoice_number, "date": invoice_date, "Doctor": doctor,
-            "state": state_code, "amount_words": amount_words, "net_total": total,
-            "subtotal": subtotal, "discount": discount_amount
+            "number": invoice.number,
+            "date": invoice.date,
+            "doctor": invoice.doctor,
+            "state": invoice.state,
+            "amount_words": invoice.amount_words,
+            "net_total": invoice.net_total,
+            "subtotal": invoice.subtotal,
+            "discount": invoice.discount
         }
 
         tax_details = {
-            "amount_words": amount_words, "discount": discount_amount, "cgst": cgst,
-            "sgst": sgst, "total": total, "subtotal": subtotal
+            "amount_words": tax.amount_words,
+            "discount": tax.discount,
+            "cgst": tax.cgst,
+            "sgst": tax.sgst,
+            "total": tax.total,
+            "subtotal": tax.subtotal
         }
-
         # Store invoice details in DB
         store_data(invoice_data, medicines, tax_details)
-
-        # Commit changes and close DB connection
-        conn.commit()
-        conn.close()
+        app_logger.info(f"Stored invoice details in database for invoice {invoice_number}")
 
         # Generate PDF invoice
         pdf_path = f"invoices/invoice_{invoice_number}.pdf"
         os.makedirs("invoices", exist_ok=True)
-        generate_invoice_pdf(invoice_data, medicines, pdf_path)
+        print("Generating Invoice PDF at:", pdf_path)
+
+        if not invoice_number:
+            raise ValueError("Invoice number is missing!")
+
+        generate_invoice_pdf(invoice, medicines, pdf_path)
 
         return send_file(pdf_path, as_attachment=True)
 
     except Exception as e:
+        db.session.rollback()
         return f"An error occurred: {str(e)}", 500
 
 
 if __name__ == '__main__':
-    app.run(debug=True)
+    app.run(debug=False)

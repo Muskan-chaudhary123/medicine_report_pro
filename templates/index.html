@@ -76,6 +76,20 @@
         .delete-btn:hover {
             background-color: darkred;
         }
+        .add-medicine-btn {
+        background-color: #007bff; /* Blue color */
+        color: white;
+        padding: 10px 15px;
+        border: none;
+        border-radius: 5px;
+        cursor: pointer;
+        font-size: 16px;
+        }
+
+        .add-medicine-btn:hover {
+        background-color: #0056b3; /* Darker blue on hover */
+        }
+
         .doctor-name, .state-code {
             font-size: 18px;
             font-weight: bold;
@@ -88,7 +102,7 @@
 
     <form action="{{ url_for('generate_invoice') }}" method="post">
         <label for="Doctor" class="doctor-name">Doctor Name:</label>
-        <input type="text" id="Doctor" name="Doctor" class="doctor-name" required>
+        <input type="text" id="Doctor" name="doctor" class="doctor-name" required>
 
         <label for="state" class="state-code">State Code:</label>
         <input type="text" id="state" name="state" class="state-code" value="05">
@@ -132,12 +146,12 @@
                 {% endfor %}
             </tbody>
         </table>
-
-        <button type="button" class="add-btn" onclick="addMedicineRow()">+ Add Medicine</button>
         <br><br>
 
         <button type="submit" class="generate-btn">Generate Invoice</button>
         <button type="button" class="update-btn" onclick="location.href='{{ url_for('update_prices') }}'">Update Price</button>
+        <button class="add-medicine-btn" onclick="window.location.href='{{ url_for('add_medicine') }}'">Add Medicine</button>
+
     </form>
 
     <script>
