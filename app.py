@@ -44,7 +44,7 @@ def add_medicine():
         mrp = request.form['mrp']
         purchase_price = request.form['purchase_price']
 
-        # Convert string inputs to appropriate types
+
         selling_price = float(selling_price)
         mrp = float(mrp)
         purchase_price = float(purchase_price)
@@ -55,7 +55,7 @@ def add_medicine():
 
         db.session.add(new_medicine)
         db.session.commit()
-        return redirect(url_for('index'))  # Redirect after successful submission
+        return redirect(url_for('index'))
 
     return render_template('add_medicine.html')
 
@@ -85,7 +85,7 @@ def delete_medicine(hsn_code):
 # Update Prices
 @app.route('/update_prices', methods=['POST', 'GET'])
 def update_prices():
-    app_logger = get_logger()  # Ensure you have the logger initialized
+    app_logger = get_logger()
     if request.method == 'POST':
         action = request.form.get("action")
         try:
@@ -114,7 +114,7 @@ def update_prices():
 
             db.session.commit()
 
-            # Log after committing to the database
+
             app_logger.info("Prices updated and changes committed to the database.")
 
             if action == "set_price":
@@ -139,7 +139,7 @@ def update_prices():
 
 @app.route('/generate_invoice', methods=['POST', 'GET'])
 def generate_invoice():
-    app_logger = get_logger()  # Ensure the logger is initialized
+    app_logger = get_logger()
     if request.method == 'GET':
         return redirect(url_for('update_prices'))
 
