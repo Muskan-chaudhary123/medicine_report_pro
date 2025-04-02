@@ -116,7 +116,7 @@
                     <th>Batch</th>
                     <th>Expiry</th>
                     <th>Pack</th>
-                    <th>Rate</th>
+                    <th>SELLING PRICE</th>
                     <th>MRP</th>
                     <th>Purchase Price</th>
                     <th>Quantity</th>
@@ -134,7 +134,7 @@
                 <td><input type="text" name="batch[]" value="{{ medicine.batch }}"></td>
                 <td><input type="date" name="expiry[]" value="{{ medicine.expiry }}"></td>
                 <td><input type="text" name="pack[]" value="{{ medicine.pack }}"></td>
-                <td><input type="number" name="rate[]" value="{{ medicine.rate }}" step="0.01"></td>
+                <td><input type="number" name="selling_price[]" value="{{ medicine.selling_price }}" step="0.01"></td>
                 <td><input type="number" name="mrp[]" value="{{ medicine.mrp }}" step="0.01"></td>
                 <td><input type="number" name="purchase_price[]" value="{{ medicine.purchase_price }}" step="0.01"></td>
                 <td><input type="number" name="quantity[]" min="0" value="0" oninput="calculateAmount(this)"></td>
@@ -157,13 +157,13 @@
     <script>
         function calculateAmount(input) {
     let row = input.closest("tr");
-    let rate = parseFloat(row.querySelector('[name="rate[]"]').value) || 0;
+    let selling_price = parseFloat(row.querySelector('[name="selling_price[]"]').value) || 0;
     let qty = parseInt(row.querySelector('[name="quantity[]"]').value) || 0;
     let discountPercent = parseFloat(row.querySelector('[name="discount[]"]').value) || 0;
     let amountField = row.querySelector('[name="amount[]"]');
     let discountAmountField = row.querySelector('[name="discount_amount[]"]');
 
-    let total = rate * qty;
+    let total = selling_price * qty;
     let discountAmount = (total * discountPercent) / 100;
     let finalAmount = total - discountAmount;
     discountAmountField.value = discountAmount.toFixed(2);
@@ -181,7 +181,7 @@
         <td><input type="text" name="batch[]" placeholder="Batch"></td>
         <td><input type="date" name="expiry[]"></td>
         <td><input type="text" name="pack[]" placeholder="Pack"></td>
-        <td><input type="number" name="rate[]" placeholder="Rate" step="0.01" oninput="calculateAmount(this)"></td>
+        <td><input type="number" name="selling_price[]" placeholder="Selling Price" step="0.01" oninput="calculateAmount(this)"></td>
         <td><input type="number" name="mrp[]" placeholder="MRP" step="0.01"></td>
         <td><input type="number" name="purchase_price[]" placeholder="Purchase Price" step="0.01"></td>
         <td><input type="number" name="quantity[]" min="0" value="0" oninput="calculateAmount(this)"></td>

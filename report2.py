@@ -65,17 +65,17 @@ def generate_invoice(invoice_data, medicines, pdf_path):
         hsn = get_attr(med, "hsn_code", "")
         pack = get_attr(med, "pack", "")
         qty = int(get_attr(med, "qty", 0))
-        rate = float(get_attr(med, "rate", 0))
+        selling_price = float(get_attr(med, "selling_price", 0))
         mrp = float(get_attr(med, "mrp", 0))
         batch = get_attr(med, "batch", "")
         expiry = get_attr(med, "expiry", "")
 
-        amount = qty * rate
+        amount = qty * selling_price
         sgst = amount * 0.05
         cgst = amount * 0.05
 
         c.setFont("Helvetica", 10)
-        values = [name, hsn, pack, str(qty), "0", f"{rate:.2f}", f"{sgst:.2f}", f"{cgst:.2f}", f"{amount:.2f}",
+        values = [name, hsn, pack, str(qty), "0", f"{selling_price:.2f}", f"{sgst:.2f}", f"{cgst:.2f}", f"{amount:.2f}",
                   f"{mrp:.2f}", f"{batch} / {expiry}"]
 
         for i, value in enumerate(values):

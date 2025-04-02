@@ -80,7 +80,7 @@
                 <tr>
                     <th>Medicine Name</th>
                     <th>HSN Code</th>
-                    <th>Rate</th>
+                    <th>Selling Price</th>
                     <th>MRP</th>
                     <th>Purchase Price</th>
                     <th>Action</th>
@@ -94,7 +94,7 @@
                         <input type="hidden" name="hsn_{{ loop.index }}" value="{{ medicine.hsn_code }}">
                         {{ medicine.hsn_code }}
                     </td>
-                    <td><input type="number" name="rate_{{ loop.index }}" value="{{ medicine.rate }}" step="0.01"></td>
+                    <td><input type="number" name="selling_price_{{ loop.index }}" value="{{ medicine.selling_price }}" step="0.01"></td>
                     <td><input type="number" name="mrp_{{ loop.index }}" value="{{ medicine.mrp }}" step="0.01"></td>
                     <td><input type="number" name="purchase_price_{{ loop.index }}" value="{{ medicine.purchase_price }}" step="0.01"></td>
                     <td>

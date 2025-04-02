@@ -1,32 +1,110 @@
 <!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Add Medicine</title>
-    <link rel="stylesheet" href="{{ url_for('add_medicine') }}">
-</head>
-<body>
+ <html lang="en">
+ <head>
+     <meta charset="UTF-8">
+     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+     <title>Add Medicine</title>
+     <link rel="stylesheet" href="{{ url_for('add_medicine') }}">
+     <style>
+        label {
+                font-size: 22px; /* Increased text size */
+                font-weight: bold;
+                display: block;
+                margin-bottom: 5px;
+            }
 
-    <!-- The Popup Form -->
-    <div id="popupForm" class="popup">
-        <div class="popup-content">
-            <span id="closePopupBtn" class="close-btn">&times;</span>
-            <h2>Add a new medicine</h2>
-            <form action="{{ url_for('add_medicine') }}" method="POST">
-                <div>
-                    <label for="name">Name:</label>
-                    <input type="text" id="name" name="name" required>
-                </div>
-                <div>
-                    <label for="name">HSN Code:</label>
-                    <input type="text" id="hsn_code" name="hsn_code" required>
-                </div>
-                    <button type="submit">Submit</button>
-            </form>
-        </div>
-    </div>
+            input {
+                font-size: 20px; /* Increased input text size */
+                padding: 10px;
+                width: 100%;
+                border: 1px solid #ccc;
+                border-radius: 5px;
+            }
 
-    <script src="{{ url_for('static', filename='scripts.js') }}"></script>
-</body>
-</html>
+            button {
+                font-size: 24px; /* Increase button text size */
+                padding: 12px 20px;
+                margin-top: 15px;
+                width: 100%;
+                background-color: #007BFF;
+                color: white;
+                border: none;
+                border-radius: 5px;
+                cursor: pointer;
+            }
+
+            button:hover {
+                background-color: #0056b3;
+            }
+
+            form div {
+                margin-bottom: 15px;
+            }
+
+            .popup-content {
+                max-width: 500px;
+                margin: auto;
+                padding: 20px;
+                background: #f9f9f9;
+                border-radius: 10px;
+                box-shadow: 0px 4px 6px rgba(0, 0, 0, 0.1);
+            }
+
+            h2 {
+                text-align: center;
+                font-size: 28px;
+            }
+    </style>
+
+ </head>
+ <body>
+
+     <!-- The Popup Form -->
+     <div id="popupForm" class="popup">
+         <div class="popup-content">
+             <span id="closePopupBtn" class="close-btn">&times;</span>
+             <h2>Add a new medicine</h2>
+             <form action="{{ url_for('add_medicine') }}" method="POST">
+                 <div>
+                     <label for="name">Name:</label>
+                     <input type="text" id="name" name="name" required>
+                 </div>
+                 <div>
+                     <label for="name">HSN Code:</label>
+                     <input type="text" id="hsn_code" name="hsn_code" required>
+                 </div>
+
+                 <div>
+                     <label for="name">SELLING PRICE:</label>
+                     <input type="text" id="selling_price" name="selling_price" required>
+                 </div>
+
+                 <div>
+                     <label for="name">BATCH:</label>
+                     <input type="text" id="batch" name="batch" required>
+                 </div>
+
+                 <div>
+                     <label for="name">EXPIRY:</label>
+                     <input type="date" id="expiry" name="expiry" required>
+                 </div>
+                 <div>
+                     <label for="name">PACK:</label>
+                     <input type="text" id="pack" name="pack" required>
+                 </div>
+                 <div>
+                     <label for="name">MRP:</label>
+                     <input type="text" id="mrp" name="mrp" required>
+                 </div>
+                 <div>
+                     <label for="name">PURCHASE PRICE:</label>
+                     <input type="text" id="purchase_price" name="purchase_price" required>
+                 </div>
+                     <button type="submit">Submit</button>
+             </form>
+         </div>
+     </div>
+
+     <script src="{{ url_for('static', filename='scripts.js') }}"></script>
+ </body>
+ </html>

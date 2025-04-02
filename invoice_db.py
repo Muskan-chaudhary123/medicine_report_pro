@@ -58,7 +58,7 @@ def store_data(invoice_data, medicines, tax_details):
                     name=name,
                     hsn_code=item.get('hsn', ""),
                     pack=item.get('pack', ""),
-                    rate=item.get('rate', 0),
+                    selling_price=item.get('selling_price', 0),
                     qty=qty,
                     purchase_price=item.get('purchase_price', 0),
                     batch=batch,
